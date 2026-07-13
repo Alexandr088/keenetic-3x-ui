@@ -18,6 +18,11 @@
 
 set -e
 
+# Тайм-ауты на все сетевые запросы: домашний интернет-канал бывает нестабилен
+# (наблюдались зависания без ответа на десятки минут) — лучше упасть с понятной
+# ошибкой и дать перезапустить скрипт, чем висеть бесконечно.
+CURL_OPTS="--connect-timeout 15 --max-time 120"
+
 REPO="MHSanaei/3x-ui"
 PREFIX="${XUI_INSTALL_PREFIX:-/opt/etc/x-ui}"
 BIN_PATH="${XUI_BIN_PATH:-/opt/sbin/x-ui}"
@@ -59,7 +64,8 @@ XRAY_BIN="$(command -v xray)"
 # --- 3. скачиваем последний официальный релиз x-ui ----------------------------
 
 log "Ищу последний релиз $REPO..."
-LATEST_JSON="$($CURL -sL "https://api.github.com/repos/$REPO/releases/latest")"
+LATEST_JSON="$($CURL -sL $CURL_OPTS "https://api.github.com/repos/$REPO/releases/latest")" \
+  || die "не удалось обратиться к GitHub API (нет сети или таймаут) — попробуйте ещё раз"
 TAG="$(echo "$LATEST_JSON" | grep '"tag_name"' | head -1 | cut -d'"' -f4)"
 [ -n "$TAG" ] || die "не удалось узнать последнюю версию через GitHub API"
 log "Последняя версия: $TAG"
@@ -70,7 +76,8 @@ mkdir -p "$TMPDIR"
 trap 'rm -rf "$TMPDIR"' EXIT
 
 log "Скачиваю $ASSET_URL ..."
-$CURL -sL -o "$TMPDIR/x-ui.tar.gz" "$ASSET_URL" || die "скачивание не удалось"
+$CURL -sL $CURL_OPTS -o "$TMPDIR/x-ui.tar.gz" "$ASSET_URL" \
+  || die "скачивание не удалось (сеть/таймаут) — попробуйте перезапустить установку"
 [ -s "$TMPDIR/x-ui.tar.gz" ] || die "скачанный файл пустой — проверьте интернет/DNS"
 
 tar xzf "$TMPDIR/x-ui.tar.gz" -C "$TMPDIR" || die "не удалось распаковать архив"
